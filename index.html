@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f6b66">
+<meta name="apple-mobile-web-app-title" content="Kiểm kính">
+<meta name="referrer" content="no-referrer">
+<title>Kiểm kính</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f6b66'/%3E%3Cpath d='M7 9v14M11 9v14M14 9v14M19 9v14M22 9v14M25 9v14' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E">
+<style>
+:root{
+  color-scheme:light;
+  --teal:#0f6b66; --teal-deep:#0a4a47; --mint:#cfeee8; --paper:#f3f8f7; --card:#fff;
+  --ink:#12302e; --soft:#4d6664; --line:#d5e3e1;
+  --ok:#0f6b4a; --ok-bg:#d9f2e6; --low:#a3271c; --low-bg:#fde2df;
+  --over:#7a4b00; --over-bg:#fdf0cc; --odd:#4d3a99; --odd-bg:#e6e1f7;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.app{max-width:560px;margin:0 auto;padding:0 16px calc(92px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 0 12px}
+h1{font-size:20px;margin:0;font-weight:700}
+h2{font-size:18px;margin:0 0 4px}
+p{margin:0}
+.soft{color:var(--soft);font-size:14px}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;color:var(--soft)}
+.num{font-variant-numeric:tabular-nums}
+
+.pill{border:0;border-radius:99px;padding:8px 12px;font-size:14px;background:#e3ecea;min-height:36px}
+.pill.good{background:var(--ok-bg);color:var(--ok)}
+.pill.wait{background:var(--over-bg);color:var(--over)}
+.pill.bad{background:var(--low-bg);color:var(--low)}
+
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{border:0;background:none;padding:18px 4px;font-size:15px;color:var(--soft)}
+nav button[aria-selected=true]{color:var(--teal);font-weight:700;box-shadow:inset 0 3px 0 var(--teal)}
+
+.btn{border:1px solid var(--teal);background:var(--card);color:var(--teal);border-radius:12px;padding:13px 16px;min-height:50px;font-weight:600;text-align:center;cursor:pointer;display:inline-block}
+.btn.main{background:var(--teal);color:#fff}
+.btn.wide{width:100%}
+.btn.danger{border-color:var(--low);color:var(--low)}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:10px;align-items:center}
+.row>.btn{flex:1}
+button:focus-visible,input:focus-visible,textarea:focus-visible,.btn:focus-within{outline:3px solid #58b8ae;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px}
+label.field{display:block;font-size:14px;color:var(--soft);margin-top:14px}
+label.field input,label.field textarea,.typed input{width:100%;margin-top:6px;border:1px solid #a9c1be;border-radius:10px;padding:12px;font-size:16px;background:#fff;color:var(--ink)}
+.typed{margin-top:12px}
+
+/* Quét */
+.cam{position:relative;height:clamp(250px,44vh,440px);background:#0b1a19;border-radius:16px;overflow:hidden}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .aim{position:absolute;inset:26% 10%;border:2px solid rgba(255,255,255,.75);border-radius:12px;pointer-events:none}
+.cam .seen{position:absolute;left:10px;bottom:10px;border-radius:99px;padding:8px 14px;background:rgba(10,26,25,.82);color:#fff;font-weight:600}
+.cam .off{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:20px;text-align:center;color:#d6e8e5}
+.cam .tools{position:absolute;right:10px;top:10px;display:flex;gap:8px}
+.cam .tools button{border:0;border-radius:99px;padding:10px 14px;background:rgba(10,26,25,.72);color:#fff;font-size:14px;min-height:42px}
+.last{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;min-height:112px}
+.last.ok{background:var(--ok-bg);border-color:#a9dcc5}
+.last.over{background:var(--over-bg);border-color:#e6cd82}
+.last.odd{background:var(--odd-bg);border-color:#c3b8ea}
+.last.dup{background:var(--low);border-color:var(--low);color:#fff}
+.last.dup .code{color:#ffdeda}
+.last .name{font-size:22px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.last .state{font-size:15px;margin-top:4px}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:52px;height:52px;border-radius:12px;border:1px solid var(--teal);background:#fff;color:var(--teal);font-size:26px;line-height:1}
+.step b{min-width:44px;text-align:center;font-size:30px}
+.total{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px}
+.total b{font-size:26px}
+.track{height:8px;border-radius:9px;background:#dbe8e6;overflow:hidden;margin-top:6px}
+.track i{display:block;height:100%;width:0;background:var(--teal)}
+
+/* Khay */
+.shot{width:100%;display:block;border-radius:14px;margin-top:12px;background:#0b1a19}
+.big{font-size:26px;font-weight:700}
+.dupbox{display:flex;gap:12px;align-items:flex-start;margin-top:12px;padding:12px;border-radius:10px;background:var(--low-bg);color:var(--low)}
+.dupbox input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--low)}
+
+/* Kết quả */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:1px solid var(--line);background:#fff;border-radius:99px;padding:10px 14px;font-size:14px;min-height:42px}
+.chips button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+ul.list{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+ul.list li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 14px;border-top:1px solid var(--line)}
+ul.list li:first-child{border-top:0}
+ul.list .name{font-weight:600;overflow-wrap:anywhere}
+ul.list .qty{text-align:right;font-weight:700;font-size:18px}
+.tag{justify-self:end;border-radius:8px;padding:2px 8px;font-size:13px}
+.tag.ok{background:var(--ok-bg);color:var(--ok)} .tag.low{background:var(--low-bg);color:var(--low)}
+.tag.over{background:var(--over-bg);color:var(--over)} .tag.odd{background:var(--odd-bg);color:var(--odd)}
+.empty{padding:28px 16px;text-align:center;color:var(--soft)}
+
+.toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:var(--teal-deep);color:#fff;border-radius:12px;padding:12px 16px;z-index:9}
+dialog{border:0;border-radius:16px;padding:20px;max-width:min(440px,calc(100vw - 32px));color:var(--ink)}
+dialog::backdrop{background:rgba(10,30,28,.55)}
+dialog p{margin:8px 0 18px;white-space:pre-line;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Kiểm kính</h1>
+    <button class="pill" id="status" type="button"></button>
+  </header>
+
+  <main>
+    <section id="v-scan">
+      <div class="cam" id="cam">
+        <video id="video" playsinline muted hidden></video>
+        <canvas id="marks" hidden></canvas>
+        <div class="aim" id="aim" hidden></div>
+        <div class="seen num" id="seen" hidden></div>
+        <div class="off" id="camOff">
+          <p id="camMsg">Đưa tem vào camera, nghe tiếng bíp là đã đếm.</p>
+          <button class="btn main" id="camStart" type="button">Bật camera</button>
+        </div>
+        <div class="tools" id="camTools" hidden>
+          <button type="button" id="torch" hidden>Bật đèn</button>
+          <button type="button" id="camStop">Tắt camera</button>
+        </div>
+      </div>
+
+      <div class="card last" id="last" aria-live="polite">
+        <div>
+          <p class="name" id="lastName">Chưa quét cái nào</p>
+          <p class="code" id="lastCode"></p>
+          <p class="state" id="lastState"></p>
+        </div>
+        <div class="step" id="lastStep" hidden>
+          <button type="button" id="minus" aria-label="Bớt 1 cái">−</button>
+          <b class="num" id="lastCount">0</b>
+          <button type="button" id="plus" aria-label="Thêm 1 cái giống vậy">+</button>
+        </div>
+      </div>
+
+      <div class="total"><span>Tổng đã quét</span><b class="num" id="total">0</b></div>
+      <div class="track" id="trackBox"><i id="track"></i></div>
+      <p class="soft num" id="fit" style="margin-top:6px"></p>
+
+      <form class="typed" id="typed" autocomplete="off">
+        <label class="soft" for="typedCode">Gõ mã, hoặc bấm vào đây rồi dùng súng quét Bluetooth</label>
+        <div class="row">
+          <input id="typedCode" inputmode="numeric" enterkeyhint="done" autocapitalize="off" spellcheck="false">
+          <button class="btn" style="flex:none;margin-top:6px" type="submit">Thêm</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="v-tray" hidden>
+      <h2>Chụp cả khay</h2>
+      <p class="soft">Xếp tem ngửa lên, không che nhau, khoảng 20 đến 30 cái một ảnh. Mỗi khay chỉ chụp và thêm một lần.</p>
+      <div class="row" style="margin-top:12px">
+        <label class="btn main">Chụp khay<input type="file" id="shoot" accept="image/*" capture="environment" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+        <label class="btn">Chọn ảnh có sẵn<input type="file" id="pick" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+      </div>
+      <div id="trayBusy" class="card" hidden>
+        <p id="trayMsg">Đang đọc tem…</p>
+        <div class="track"><i id="trayBar"></i></div>
+      </div>
+      <canvas id="shot" class="shot" hidden></canvas>
+      <div id="trayDone" class="card" hidden>
+        <p class="big num" id="trayCount"></p>
+        <p class="soft" id="trayNote"></p>
+        <label class="field">Đếm tay trong khay có bao nhiêu cái? (để biết có sót không)
+          <input id="trayReal" type="number" inputmode="numeric" min="0">
+        </label>
+        <p id="trayGap" style="margin-top:10px" aria-live="polite"></p>
+        <label class="dupbox" id="trayDupBox" hidden><input type="checkbox" id="trayDup"><span id="trayDupText"></span></label>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" type="button" id="trayDrop">Bỏ ảnh này</button>
+          <button class="btn main" type="button" id="trayAdd"></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="v-result" hidden>
+      <div class="total" style="margin-top:0"><span>Tổng đã quét</span><b class="num" id="resTotal"></b></div>
+      <p class="soft num" id="resFit"></p>
+      <p class="dupbox" id="note" hidden></p>
+      <div class="chips" id="chips"></div>
+      <ul class="list" id="list"></ul>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" type="button" id="reload">Cập nhật</button>
+        <button class="btn" type="button" id="copy">Chép bảng</button>
+      </div>
+    </section>
+
+    <section id="v-set" hidden>
+      <h2>Nối với Google Sheet</h2>
+      <p class="soft" id="linkInfo"></p>
+      <label class="field">Tên người kiểm<input id="who" maxlength="40" autocomplete="off"></label>
+      <label class="field">Mã kết nối
+        <textarea id="link" rows="3" placeholder="Dán đoạn lấy từ menu Kiểm kính trong Google Sheet" autocapitalize="off" spellcheck="false"></textarea>
+      </label>
+      <div class="row" style="margin-top:14px">
+        <button class="btn main" type="button" id="connect">Kết nối</button>
+        <button class="btn danger" type="button" id="unlink" hidden>Ngắt kết nối</button>
+      </div>
+
+      <div id="localBox">
+        <h2 style="margin-top:32px">Dùng thử khi chưa nối Sheet</h2>
+        <p class="soft">Chép danh sách từ Excel hoặc Sheet rồi dán vào đây. Các cột: Barcode, Mã hàng, Màu, Số lượng.</p>
+        <label class="field">Danh sách<textarea id="paste" rows="5" autocapitalize="off" spellcheck="false"></textarea></label>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" type="button" id="useList">Dùng danh sách này</button>
+          <button class="btn danger" type="button" id="wipe">Xoá dữ liệu thử</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav><div role="tablist">
+  <button type="button" role="tab" data-v="scan" aria-selected="true">Quét</button>
+  <button type="button" role="tab" data-v="tray" aria-selected="false">Chụp khay</button>
+  <button type="button" role="tab" data-v="result" aria-selected="false">Kết quả</button>
+  <button type="button" role="tab" data-v="set" aria-selected="false">Cài đặt</button>
+</div></nav>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<dialog id="dlg"><h2 id="dlgTitle"></h2><p id="dlgBody"></p>
+  <div class="row"><button class="btn" id="dlgNo" type="button"></button><button class="btn main" id="dlgYes" type="button"></button></div>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ===== Lưu trên máy ===== */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('kk.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('kk.' + k, JSON.stringify(v)); } catch { toast('Máy hết chỗ lưu. Đừng tắt trang khi còn lượt chưa gửi.'); } }
+};
+const EMPTY = () => ({ lot: '', items: [], counts: {}, note: '' });
+let cfg = LS.get('cfg', { url: '', key: '', name: '' });
+let base = LS.get('base', EMPTY());     // số liệu mới nhất từ Sheet
+let queue = LS.get('queue', []);        // lượt quét chưa gửi (chưa nối Sheet thì giữ hết ở đây)
+let itemOf = new Map(), pending = {};
+let dev = LS.get('dev', '');            // tên riêng của máy này, để Sheet biết mã nào do máy khác đếm
+if (!dev) { dev = 'M' + Math.random().toString(36).slice(2, 7).toUpperCase(); LS.set('dev', dev); }
+
+function reindex() {
+  itemOf = new Map(base.items.map(i => [i.b, i]));
+  pending = {};
+  for (const e of queue) pending[e.b] = (pending[e.b] || 0) + e.n;
+}
+const countOf = b => (base.counts[b] || 0) + (pending[b] || 0);
+
+function cleanCode(v) {
+  const s = String(v ?? '').trim().replace(/\.0+$/, '');
+  return /^[A-Za-z0-9][\x20-\x7E]{0,63}$/.test(s) ? s : '';
+}
+const uid = () => crypto.randomUUID ? crypto.randomUUID()
+  : 'k' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+
+// sure = người kiểm chủ động cộng (bấm +, hoặc đánh dấu "kính khác"), Sheet sẽ không coi là mã lặp.
+function addCount(b, n, via, sure) {
+  if (!n || countOf(b) + n < 0) return false;
+  pushEvent({ b, n, via, ...(sure && { m: 1 }) });
+  pending[b] = (pending[b] || 0) + n;
+  return true;
+}
+// Lượt quét lặp không cộng số lượng, nhưng vẫn ghi vào nhật ký để tra lại.
+const logRepeat = (b, via) => pushEvent({ b, n: 0, r: 1, via });
+function pushEvent(e) {
+  queue.push({ id: uid(), t: Date.now(), lot: base.lot, ...e });
+  LS.set('queue', queue);
+  scheduleSync(1200);
+}
+
+function rows() {
+  const out = base.items.map(i => {
+    const got = countOf(i.b), d = got - i.q;
+    return { ...i, got, d, k: d === 0 ? 'ok' : d < 0 ? 'low' : 'over' };
+  });
+  for (const b of new Set([...Object.keys(base.counts), ...Object.keys(pending)])) {
+    const got = countOf(b);
+    if (!itemOf.has(b) && got) out.push({ b, s: '', c: '', q: 0, got, d: got, k: 'odd' });
+  }
+  return out;
+}
+const LABEL = { ok: 'Đủ', low: 'Thiếu', over: 'Thừa', odd: 'Ngoài danh sách' };
+const nameOf = b => { const i = itemOf.get(b); return i && (i.s || i.c) ? [i.s, i.c].filter(Boolean).join(' · ') : b; };
+
+/* ===== Gửi về Google Sheet ===== */
+let syncing = false, syncTimer = 0, fails = 0, syncErr = '';
+
+function scheduleSync(ms) {
+  if (!cfg.url) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(sync, ms);
+}
+
+async function post(body, c = cfg) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+  try {
+    // Gửi dạng text/plain để trình duyệt không hỏi trước (Apps Script không trả lời kiểu hỏi đó).
+    const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ ...body, key: c.key, by: c.name, dev }), signal: ctl.signal });
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+const explain = e => e === 'SAI_KHOA' ? 'Sai mã kết nối' : e === 'THIEU_TAB' ? 'Sheet chưa tạo các tab' : e;
+
+async function sync() {
+  if (!cfg.url || syncing) return !syncErr;
+  syncing = true; clearTimeout(syncTimer); paintStatus();
+  let stale = [], taken = [];
+  try {
+    do {
+      const batch = queue.slice(0, 200);
+      const r = await post({ action: 'sync', events: batch });
+      if (!r.ok) throw Object.assign(new Error(explain(r.error)), { told: true });
+      const gone = new Set([...r.done, ...r.stale]);
+      stale = stale.concat(batch.filter(e => r.stale.includes(e.id)));
+      queue = queue.filter(e => !gone.has(e.id));
+      taken = taken.concat(r.dups || []);
+      takeState(r); LS.set('queue', queue); reindex();
+      if (batch.length && !gone.size) throw new Error('Sheet không nhận lượt nào');
+    } while (queue.length);
+    fails = 0; syncErr = '';
+  } catch (e) {
+    fails++;
+    syncErr = e.told ? e.message : 'Chưa gửi được';
+    scheduleSync(Math.min(60000, 4000 * 2 ** Math.min(fails, 4)));
+  } finally {
+    syncing = false;
+    paint();
+  }
+  stale = stale.filter(e => e.n);
+  const say = [];
+  if (taken.length) say.push(['Máy khác đã đếm các mã này rồi', 'Không cộng thêm:\n' + taken.map(e => `${nameOf(e.b)}  (${e.n} cái)`).join('\n') + '\n\nNếu là kính khác thì quét lại mã đó rồi bấm +']);
+  if (stale.length) say.push(['Có lượt quét thuộc lô cũ', 'Sheet đã mở lô mới nên các lượt này không được ghi:\n' + stale.map(e => `${e.b}  (${e.n > 0 ? '+' : ''}${e.n})`).join('\n')]);
+  if (taken.length) dupSound();
+  (async () => { for (const [a, b] of say) await ask(a, b, 'Đã hiểu'); })();
+  return !syncErr;
+}
+function takeState(r) {
+  if (r.note && r.note !== base.note) toast(r.note);
+  base = { lot: r.lot, items: r.items, counts: r.counts, note: r.note || '' };
+  LS.set('base', base);
+}
+addEventListener('online', () => scheduleSync(300));
+
+/* ===== Bộ đọc mã vạch: chạy ở luồng riêng cho khỏi giật ===== */
+const LIB = 'https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.4/dist/';
+const FORMATS = ['Code128'];            // loại mã trên tem Anna
+const pool = { ready: null, workers: [], idle: [], jobs: [], seq: 0, wait: new Map() };
+
+function workerMain() {
+  onmessage = async ({ data }) => {
+    if (data.wasm) {
+      try {
+        await ZXingWASM.prepareZXingModule({ overrides: { wasmBinary: data.wasm }, fireImmediately: true });
+        postMessage({ ready: true });
+      } catch (e) { postMessage({ ready: false, error: String(e) }); }
+      return;
+    }
+    let out = [];
+    try {
+      const img = new ImageData(new Uint8ClampedArray(data.buf), data.w, data.h);
+      const r = await ZXingWASM.readBarcodes(img, { formats: data.formats, tryHarder: true, tryRotate: true, tryDownscale: true, tryInvert: false, minLineCount: 2, maxNumberOfSymbols: 255 });
+      out = r.filter(x => x.isValid).map(x => ({ t: x.text, p: [x.position.topLeft, x.position.topRight, x.position.bottomRight, x.position.bottomLeft].map(q => [q.x, q.y]) }));
+    } catch {}
+    postMessage({ id: data.id, out });
+  };
+}
+
+function loadDecoder() {
+  return pool.ready ||= (async () => {
+    const grab = async (path, hash) => {
+      const r = await fetch(LIB + path, { integrity: 'sha256-' + hash });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.arrayBuffer();
+    };
+    const [js, wasm] = await Promise.all([
+      grab('iife/reader/index.js', 'qO2J5S6uQVKF5Uq8VV+hvNW9/MfU1Yai+FqIZpt8Zqo='),
+      grab('reader/zxing_reader.wasm', 'hdRvVdfIak0JuwQnM2dAixnDJPWC0EDQGK7LJamoKUI=')
+    ]);
+    const src = URL.createObjectURL(new Blob([js, '\n;(' + workerMain + ')();'], { type: 'text/javascript' }));
+    const n = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+    pool.workers = await Promise.all(Array.from({ length: n }, () => new Promise((ok, no) => {
+      const w = new Worker(src);
+      w.onerror = e => no(new Error(e.message));
+      w.onmessage = ({ data }) => {
+        if (!data.ready) return no(new Error(data.error));
+        w.onmessage = ({ data }) => {
+          pool.wait.get(data.id)(data.out); pool.wait.delete(data.id);
+          pool.idle.push(w); pump();
+        };
+        ok(w);
+      };
+      w.postMessage({ wasm });
+    })));
+    pool.idle = [...pool.workers];
+  })().catch(e => { pool.ready = null; throw e; });
+}
+function pump() {
+  while (pool.idle.length && pool.jobs.length) {
+    const w = pool.idle.pop(), j = pool.jobs.shift();
+    w.postMessage(j, [j.buf]);
+  }
+}
+function decode(img) {
+  return new Promise(ok => {
+    const id = ++pool.seq;
+    pool.wait.set(id, ok);
+    pool.jobs.push({ id, buf: img.data.buffer, w: img.width, h: img.height, formats: FORMATS });
+    pump();
+  });
+}
+
+/* ===== Hình học: hai lần đọc có phải cùng một tem không ===== */
+const work = document.createElement('canvas');
+const wctx = work.getContext('2d', { willReadFrequently: true });
+
+// Cắt vùng tâm (cx,cy) cỡ w×h của ảnh nguồn, xoay deg độ, phóng k lần, đọc mã rồi đổi toạ độ về ảnh nguồn.
+async function readRegion(...a) {
+  const found = await readRaw(...a);
+  return (await Promise.all(found.map(t => t.h > t.w * BAR_H ? splitStack(a[0], t) : [t]))).flat();
+}
+/* Bộ đọc gộp các tem CÙNG MÃ xếp sát nhau thành một khối cao. Vạch trên tem chỉ cao khoảng 0,19 bề ngang,
+   nên khối nào cao hơn mức này thì cắt thành lát mỏng, đọc lại từng lát để tách ra từng tem. */
+const BAR_H = .24;
+async function splitStack(src, t) {
+  const deg = -Math.atan2(t.uy, t.ux) * 180 / Math.PI, n = Math.ceil(t.h / (t.w * .08)) + 1, k = Math.min(2, Math.max(.5, 520 / t.w));
+  const strips = await Promise.all(Array.from({ length: n }, (_, i) => {
+    const off = t.h * (i / (n - 1) - .5);
+    return readRaw(src, t.x - t.uy * off, t.y + t.ux * off, t.w * 1.3, t.w * .22, deg, k);
+  }));
+  const out = [];
+  strips.flat().forEach(s => { if (s.h <= s.w * BAR_H) merge(out, s); });
+  return out.map(s => ({ ...s, hits: 1 }));
+}
+async function readRaw(src, cx, cy, w, h, deg, k = 1) {
+  const W = Math.round(w * k), H = Math.round(h * k), a = deg * Math.PI / 180;
+  if (work.width !== W || work.height !== H) { work.width = W; work.height = H; }
+  wctx.setTransform(1, 0, 0, 1, 0, 0);
+  wctx.fillStyle = '#808080'; wctx.fillRect(0, 0, W, H);
+  wctx.translate(W / 2, H / 2); wctx.rotate(a); wctx.scale(k, k);
+  wctx.drawImage(src, -cx, -cy);
+  const found = await decode(wctx.getImageData(0, 0, W, H));
+  const cos = Math.cos(a), sin = Math.sin(a);
+  return found.map(f => tagOf(f.t, f.p.map(([x, y]) => {
+    const dx = (x - W / 2) / k, dy = (y - H / 2) / k;
+    return [cx + dx * cos + dy * sin, cy - dx * sin + dy * cos];
+  })));
+}
+function tagOf(t, p) {
+  const ux = (p[1][0] - p[0][0] + p[2][0] - p[3][0]) / 2, uy = (p[1][1] - p[0][1] + p[2][1] - p[3][1]) / 2;
+  const w = Math.hypot(ux, uy) || 1;
+  const h = Math.hypot(p[3][0] - p[0][0] + p[2][0] - p[1][0], p[3][1] - p[0][1] + p[2][1] - p[1][1]) / 2;
+  return { t, w, h, ux: ux / w, uy: uy / w, x: (p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, y: (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4, hits: 1 };
+}
+function samePlace(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, w = Math.max(a.w, b.w);
+  return Math.abs(dx * a.ux + dy * a.uy) < w * .5 && Math.abs(dy * a.ux - dx * a.uy) < w * .24;
+}
+function merge(list, tag) {
+  const old = list.find(o => o.t === tag.t && samePlace(o, tag));
+  if (old) old.hits++; else list.push(tag);
+}
+/* Ảnh mờ có lúc đọc ra số sai mà vẫn lọt qua số kiểm tra của barcode.
+   Nên: tem nào mới đọc được ít lần thì phóng to đọc lại, cùng một chỗ ra hai số khác nhau thì theo đa số,
+   và chỉ nhận tem đọc trùng ít nhất 2 lần. */
+async function settle(src, list) {
+  const again = await Promise.all(list.filter(t => t.hits < 3).flatMap(t => {
+    const deg = -Math.atan2(t.uy, t.ux) * 180 / Math.PI, k = Math.min(2, Math.max(1, 520 / t.w));
+    return [-6, 0, 6].map(d => readRegion(src, t.x, t.y, t.w * 1.4, t.w * .5, deg + d, k));
+  }));
+  again.flat().forEach(t => merge(list, t));
+  const listed = t => itemOf.has(cleanCode(t.t));
+  const beats = (b, a) => b.t !== a.t && samePlace(a, b) && (b.hits > a.hits || (b.hits === a.hits && !(listed(a) && !listed(b))));
+  return list.filter(a => a.hits > 1 && !list.some(b => beats(b, a)));
+}
+
+function drawTag(g, tag, k, color, text) {
+  const w = tag.w * k * 1.1, h = tag.w * k * .34;
+  g.save();
+  g.translate(tag.x * k, tag.y * k); g.rotate(Math.atan2(tag.uy, tag.ux));
+  g.lineWidth = 3 * devicePixelRatio; g.strokeStyle = color; g.strokeRect(-w / 2, -h / 2, w, h);
+  g.restore();
+  if (!text) return;
+  const r = 11 * devicePixelRatio;
+  g.fillStyle = color; g.beginPath(); g.arc(tag.x * k, tag.y * k, r, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = `700 ${r * 1.1}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, tag.x * k, tag.y * k + 1);
+}
+
+/* ===== Quét liên tục ===== */
+const ANGLES = [0, 10, -10, 20, -20];
+const LIVE_ANGLES = [0, 11, -11, 22, -22, 33, -33, 45];
+const live = { on: false, stream: null, busy: false, ms: 120, held: new Map(), marks: [], raf: 0, lock: null };
+const snap = document.createElement('canvas');
+const sctx = snap.getContext('2d', { willReadFrequently: true });
+
+async function startCam() {
+  if (live.on || live.starting) return;
+  live.starting = true; $('camStart').disabled = true; $('camMsg').textContent = 'Đang mở camera…';
+  unlockSound();
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw { name: 'NoSecure' };
+    const [stream] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }),
+      loadDecoder()
+    ]);
+    if (view !== 'scan') { stream.getTracks().forEach(t => t.stop()); return; }
+    live.stream = stream;
+    const v = $('video'); v.srcObject = stream; await v.play();
+    live.on = true; live.held.clear(); live.marks = [];
+    const cap = stream.getVideoTracks()[0].getCapabilities?.() || {};
+    $('torch').hidden = !cap.torch; $('torch').textContent = 'Bật đèn';
+    for (const id of ['video', 'marks', 'aim', 'camTools']) $(id).hidden = false;
+    $('camOff').hidden = true;
+    try { live.lock = await navigator.wakeLock?.request('screen'); } catch {}
+    tick();
+  } catch (e) {
+    stopCam();
+    $('camMsg').textContent = e.name === 'NotAllowedError' ? 'Camera đang bị chặn. Cho phép trang này dùng camera trong cài đặt trình duyệt rồi bấm lại.'
+      : e.name === 'NoSecure' ? 'Trang phải mở bằng link https:// thì mới dùng được camera. Mục Chụp khay vẫn dùng được.'
+      : e.name === 'NotFoundError' ? 'Máy này không có camera. Mục Chụp khay vẫn chọn được ảnh có sẵn.'
+      : 'Không mở được camera hoặc chưa tải được bộ đọc mã. Kiểm tra mạng rồi bấm lại.';
+  } finally { live.starting = false; $('camStart').disabled = false; }
+}
+function stopCam() {
+  live.on = false; cancelAnimationFrame(live.raf);
+  live.stream?.getTracks().forEach(t => t.stop()); live.stream = null;
+  live.lock?.release?.().catch(() => {}); live.lock = null;
+  $('video').srcObject = null;
+  for (const id of ['video', 'marks', 'aim', 'seen', 'camTools']) $(id).hidden = true;
+  $('camOff').hidden = false;
+  $('camMsg').textContent = 'Đưa tem vào camera, nghe tiếng bíp là đã đếm.';
+}
+
+function tick() {
+  if (!live.on) return;
+  const v = $('video');
+  if (v.videoWidth && !live.busy) grabFrame(v);
+  const now = performance.now();
+  letGo(now);
+  drawLive(now);
+  live.raf = requestAnimationFrame(tick);
+}
+/* Tem được coi là đã đi khỏi khi không thấy nữa VÀ các tem từng đứng chung khung với nó cũng đi hết.
+   Nhờ vậy cầm cả xấp mà một tem bị loá hay bị tay che một lúc thì không bị đếm lại. */
+function letGo(now) {
+  const keep = Math.max(1200, live.ms * 5), here = b => { const h = live.held.get(b); return h && now - h.last <= keep; };
+  const gone = [...live.held].filter(([b, h]) => !here(b) && ![...h.mates].some(here)).map(([b]) => b);
+  gone.forEach(b => live.held.delete(b));
+}
+async function grabFrame(v) {
+  // Chỉ đọc đúng phần hình đang thấy trên màn hình.
+  const box = $('cam').getBoundingClientRect(), s = Math.max(box.width / v.videoWidth, box.height / v.videoHeight);
+  const w = box.width / s, h = box.height / s, k = Math.min(1, 1100 / Math.max(w, h));
+  const t0 = performance.now(), tags = [];
+  live.busy = true;
+  try {
+    // Chốt một khung hình rồi đọc đủ mọi góc trên chính khung đó, nên đếm được chính xác có mấy tem.
+    const W = Math.round(w * k), H = Math.round(h * k);
+    if (snap.width !== W || snap.height !== H) { snap.width = W; snap.height = H; }
+    sctx.drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - h) / 2, w, h, 0, 0, W, H);
+    const scan = async areas => (await Promise.all(areas.map(a => readRegion(snap, ...a)))).flat().forEach(t => merge(tags, t));
+    await scan(LIVE_ANGLES.map(d => [W / 2, H / 2, W, H, d]));
+    if (tags.length > 1) {
+      // Có nhiều tem: soi thêm từng phần của khung hình để không sót cái nào.
+      const a = W * .62, b = H * .45, parts = [];
+      for (const x of [a / 2, W - a / 2]) for (const y of [b / 2, H / 2, H - b / 2]) for (const d of LIVE_ANGLES.slice(0, 5)) parts.push([x, y, a, b, d]);
+      await scan(parts);
+    }
+    live.ms += (performance.now() - t0 - live.ms) * .2;
+    if (!live.on || !tags.length) return;
+    const seen = await settle(snap, tags);
+    if (!live.on || !seen.length) return;
+    onLive(seen);
+    live.marks = seen.map(t => ({ ...t, x: t.x / k * s, y: t.y / k * s, w: t.w / k * s, at: performance.now() }));
+  } finally { live.busy = false; }
+}
+/* Mỗi tem chỉ đếm một lần, tới khi nó ra khỏi khung hình.
+   Nhiều tem trùng mã nằm cùng lúc trong khung thì đếm theo số tem nhìn thấy. */
+function onLive(tags) {
+  const now = performance.now(), groups = new Map(), added = [], again = [];
+  for (const t of tags) { const b = cleanCode(t.t); if (b) groups.set(b, (groups.get(b) || 0) + 1); }
+  for (const [b, n] of groups) {
+    let h = live.held.get(b);
+    if (!h) {
+      // Mã vừa vào khung mà đã đếm từ trước: mã lặp, chỉ cảnh báo, không cộng.
+      h = { n: 0, prev: 0, mates: new Set(), dup: countOf(b) > 0 };
+      if (h.dup) again.push(b);
+    }
+    h.last = now; live.held.set(b, h);
+    for (const c of groups.keys()) if (c !== b) h.mates.add(c);
+    if (h.dup || n <= h.n) continue;
+    // Mã không có trong danh sách, hoặc thêm tem trùng mã: phải thấy ở 2 khung hình mới tin.
+    const sure = h.n === 0 && itemOf.has(b) ? 1 : 0, m = Math.max(sure, Math.min(n, h.prev));
+    h.prev = n;
+    if (m > h.n && addCount(b, m - h.n, 'camera')) { h.n = m; added.push(b); }
+  }
+  again.forEach(b => logRepeat(b, 'camera'));
+  if (again.length) warnDup(...again);
+  else if (added.length) announce(...added);
+}
+function drawLive(now) {
+  const c = $('marks'), r = c.getBoundingClientRect(), d = devicePixelRatio;
+  if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  for (const m of live.marks) if (now - m.at < Math.max(350, live.ms * 2)) drawTag(g, m, d, live.held.get(cleanCode(m.t))?.dup ? DUP : colorOf(m.t));
+  const held = [...live.held.values()], n = held.reduce((t, h) => t + h.n, 0), dup = held.filter(h => h.dup).length;
+  $('seen').hidden = !n && !dup;
+  $('seen').textContent = [n && `Đã đếm ${n} tem trong khung`, dup && `${dup} mã lặp`].filter(Boolean).join(', ');
+}
+const DUP = '#e5261f';
+const colorOf = t => base.items.length && !itemOf.has(cleanCode(t)) ? '#7a62d6' : '#19a974';
+
+/* ===== Báo kết quả từng lượt ===== */
+let lastB = '', dupList = [], audio = null;
+function unlockSound() { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {} }
+function beep(list, type = 'sine') {
+  if (!audio) return;
+  if (audio.state !== 'running') audio.resume().catch(() => {}); // iPhone hay tạm ngắt tiếng khi mở camera
+  let t = audio.currentTime + .02;
+  for (const [hz, len] of list) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = hz; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len); t += len + .03;
+  }
+}
+function stateOf(b) {
+  const i = itemOf.get(b), n = countOf(b);
+  if (!base.items.length) return { k: '', text: `Đã quét ${n} cái` };
+  if (!i) return { k: 'odd', text: 'Không có trong danh sách' };
+  if (n > i.q) return { k: 'over', text: `Thừa ${n - i.q} so với danh sách (${i.q})` };
+  return { k: 'ok', text: n === i.q ? `Đủ ${i.q} cái` : `Còn thiếu ${i.q - n} trong ${i.q} cái` };
+}
+/* Mã lặp: còi hú hai giọng, khác hẳn tiếng bíp đếm được và tiếng trầm báo thừa / hàng lạ. */
+function warnDup(...codes) {
+  dupList = codes; lastB = codes[0];
+  dupSound();
+  paint();
+}
+function dupSound() {
+  beep([[1500, .13], [700, .13], [1500, .13], [700, .13], [1500, .13], [700, .22]], 'square');
+  navigator.vibrate?.([90, 50, 90, 50, 90, 50, 250]);
+}
+function dupText() {
+  const n = countOf(lastB), i = itemOf.get(lastB), more = dupList.length - 1;
+  return `Mã lặp, không cộng. Đang có ${n}${i ? ' / ' + i.q : ''} cái.${more ? ` Còn ${more} mã lặp nữa, xem khung đỏ.` : ''} Nếu là kính khác, bấm +`;
+}
+function announce(...codes) {
+  dupList = [];
+  // Đếm nhiều tem một lúc: ưu tiên hiện cái có vấn đề.
+  const bad = codes.find(b => ['odd', 'over'].includes(stateOf(b).k));
+  lastB = bad || codes[codes.length - 1];
+  const n = countOf(lastB);
+  if (bad) { beep([[240, .3]]); navigator.vibrate?.([120, 60, 120]); }
+  else { beep(n > 1 ? [[1040, .08], [1400, .1]] : [[1040, .11]]); navigator.vibrate?.(60); }
+  paint();
+}
+
+/* ===== Chụp cả khay ===== */
+const tray = { run: 0, src: null, tags: [], sig: '', added: new Set() };
+
+async function openPhoto(file) {
+  if (!file) return;
+  const sig = [file.name, file.size, file.lastModified].join('|');
+  if (tray.added.has(sig) && !await ask('Ảnh này đã thêm rồi', 'Các tem trong ảnh sẽ bị báo là mã lặp.', 'Vẫn đọc lại', 'Thôi')) return;
+  const run = ++tray.run;
+  clearTray();
+  $('trayBusy').hidden = false; $('trayBar').style.width = '0'; $('trayMsg').textContent = 'Đang mở ảnh…';
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url;
+    await Promise.all([img.decode(), loadDecoder()]);
+    // iPhone giới hạn khoảng 16 triệu điểm ảnh mỗi canvas.
+    const k = Math.min(1, Math.sqrt(14e6 / (img.naturalWidth * img.naturalHeight)));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, c.width, c.height);
+    const tags = await readTray(c, p => {
+      if (run !== tray.run) return false;
+      $('trayBar').style.width = Math.round(p.part * 100) + '%';
+      $('trayMsg').textContent = `Đang đọc tem… đã thấy ${p.n}`;
+      return true;
+    });
+    if (run !== tray.run) return;
+    Object.assign(tray, { src: c, tags, sig });
+    paintTray();
+    if (tags.some(isDup)) dupSound();
+  } catch (e) {
+    if (run === tray.run) toast(e.name === 'EncodingError' ? 'Không mở được ảnh này. Thử ảnh JPG hoặc PNG.' : 'Chưa đọc được ảnh. Kiểm tra mạng rồi thử lại.');
+  } finally {
+    URL.revokeObjectURL(url);
+    if (run === tray.run) $('trayBusy').hidden = true;
+  }
+}
+
+/* Lượt 1 đọc cả ảnh để biết tem to cỡ nào.
+   Lượt 2 cắt ảnh thành ô chồng nhau, mỗi ô xoay nhiều góc, để không sót tem nghiêng. */
+async function readTray(c, report) {
+  const W = c.width, H = c.height, tags = [];
+  for (const deg of ANGLES) {
+    (await readRegion(c, W / 2, H / 2, W, H, deg)).forEach(t => merge(tags, t));
+    if (!report({ part: 0, n: tags.length })) return [];
+  }
+  const widths = tags.map(t => t.w).sort((a, b) => a - b);
+  const sizes = widths.length ? [widths[widths.length >> 1]] : [W / 2.2, W / 4.5, W / 9];
+  const jobs = [];
+  for (const deg of [0, 8, -8, 16, -16, 24, -24, 33, -33, 42, -42])
+    for (const w of sizes) {
+      const side = Math.min(w * 2.1, Math.max(W, H)), nx = Math.max(1, Math.ceil(W / side * 2 - 1)), ny = Math.max(1, Math.ceil(H / side * 2 - 1));
+      const k = Math.min(1.6, Math.max(.5, 340 / w));
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)
+        jobs.push([nx > 1 ? side / 2 + i * (W - side) / (nx - 1) : W / 2, ny > 1 ? side / 2 + j * (H - side) / (ny - 1) : H / 2, side, side, deg, k]);
+    }
+  let next = 0, done = 0, stop = false;
+  const lane = async () => {
+    while (next < jobs.length && !stop) {
+      (await readRegion(c, ...jobs[next++])).forEach(t => merge(tags, t));
+      if (++done % 12 === 0) stop ||= !report({ part: done / jobs.length, n: tags.length });
+    }
+  };
+  await Promise.all(Array.from({ length: pool.workers.length + 1 }, lane));
+  return (await settle(c, tags)).filter(t => cleanCode(t.t)).sort((a, b) => Math.round((a.y - b.y) / a.w * 1.5) || a.x - b.x);
+}
+
+function clearTray() {
+  Object.assign(tray, { src: null, tags: [], sig: '' });
+  $('trayReal').value = ''; $('trayDup').checked = false; $('shot').hidden = $('trayDone').hidden = $('trayBusy').hidden = true;
+}
+function paintTray() {
+  if (!tray.src) return;
+  const c = $('shot'); c.hidden = $('trayDone').hidden = false;
+  const k = Math.min(1, c.parentElement.clientWidth * devicePixelRatio / tray.src.width);
+  c.width = Math.round(tray.src.width * k); c.height = Math.round(tray.src.height * k);
+  const g = c.getContext('2d'); g.drawImage(tray.src, 0, 0, c.width, c.height);
+  tray.tags.forEach((t, i) => drawTag(g, t, k, isDup(t) ? DUP : colorOf(t.t), String(i + 1)));
+  const n = tray.tags.length, odd = base.items.length ? tray.tags.filter(t => !itemOf.has(cleanCode(t.t))).length : 0;
+  $('trayCount').textContent = n ? `Đọc được ${n} tem` : 'Không đọc được tem nào';
+  $('trayNote').textContent = !n ? 'Chụp gần hơn, đủ sáng, và giữ chắc tay.'
+    : (odd ? `${odd} tem khung tím không có trong danh sách. ` : '') + 'Chạm vào khung nào để bỏ khung đó.';
+  const dup = tray.tags.filter(isDup).length, add = $('trayDup').checked ? n : n - dup;
+  $('trayDupBox').hidden = !dup;
+  $('trayDupText').textContent = `${dup} tem khung đỏ là mã đã đếm trước đó nên không cộng. Đánh dấu vào đây nếu chắc chắn đó là kính khác.`;
+  $('trayAdd').textContent = add ? `Thêm ${add} cái` : 'Không có cái mới'; $('trayAdd').disabled = !add;
+  paintGap();
+}
+const isDup = t => countOf(cleanCode(t.t)) > 0;
+function paintGap() {
+  const real = parseInt($('trayReal').value, 10), n = tray.tags.length;
+  $('trayGap').textContent = isNaN(real) ? '' : real > n ? `Còn sót ${real - n} cái. Thêm ảnh này, rồi quét bù những cái không có khung ở mục Quét.`
+    : real < n ? `Đọc được nhiều hơn đếm tay ${n - real} cái. Đếm lại khay hoặc chạm bỏ khung bị trùng.` : 'Khớp, không sót cái nào.';
+}
+
+/* ===== Giao diện ===== */
+let view = 'scan', filter = 'all', toastTimer = 0;
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
+}
+function ask(title, body, yes, no) {
+  const d = $('dlg');
+  $('dlgTitle').textContent = title; $('dlgBody').textContent = body;
+  $('dlgYes').textContent = yes; $('dlgNo').textContent = no || ''; $('dlgNo').hidden = !no;
+  if (d.open) d.close();
+  d.returnValue = ''; d.showModal();
+  return new Promise(ok => {
+    $('dlgYes').onclick = () => d.close('yes');
+    $('dlgNo').onclick = () => d.close('');
+    d.onclose = () => ok(d.returnValue === 'yes');
+  });
+}
+function show(v) {
+  view = v;
+  for (const s of ['scan', 'tray', 'result', 'set']) $('v-' + s).hidden = s !== v;
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
+  if (v !== 'scan' && (live.on || live.starting)) stopCam();
+  if (v === 'result') scheduleSync(0);
+  if (v === 'tray') paintTray();
+  paint(); scrollTo(0, 0);
+}
+function paintStatus() {
+  const n = queue.length, p = $('status');
+  const [cls, text] = !cfg.url ? ['', 'Chưa nối Sheet'] : syncErr ? ['bad', n ? `${syncErr}, còn ${n} lượt` : syncErr]
+    : syncing && n ? ['wait', 'Đang lưu…'] : n ? ['wait', `Còn ${n} lượt chưa gửi`] : ['good', 'Đã lưu vào Sheet'];
+  p.className = 'pill ' + cls; p.textContent = text;
+}
+function paint() {
+  paintStatus();
+  const all = rows(), got = all.reduce((s, r) => s + r.got, 0), want = all.reduce((s, r) => s + r.q, 0);
+  // Tổng đã quét là số cái thật đã đếm. Khớp chỉ tính phần đúng danh sách, không lẫn hàng thừa hay hàng lạ.
+  const part = f => all.reduce((s, r) => s + f(r), 0), fit = part(r => Math.min(r.got, r.q));
+  const more = [['thiếu', want - fit], ['thừa', part(r => r.k === 'over' ? r.d : 0)], ['ngoài danh sách', part(r => r.k === 'odd' ? r.got : 0)]];
+  $('total').textContent = $('resTotal').textContent = got;
+  $('fit').textContent = $('resFit').textContent = want ? [`Khớp danh sách ${fit} / ${want} cái`, ...more.filter(m => m[1]).map(m => `${m[0]} ${m[1]}`)].join(', ') : '';
+  $('trackBox').hidden = !want; $('track').style.width = want ? fit / want * 100 + '%' : '0';
+  $('note').hidden = !base.note; $('note').textContent = base.note;
+
+  const box = $('last');
+  if (lastB) {
+    const st = stateOf(lastB), nm = nameOf(lastB);
+    const dup = dupList[0] === lastB;
+    box.className = 'card last ' + (dup ? 'dup' : st.k);
+    $('lastName').textContent = nm; $('lastCode').textContent = nm === lastB ? '' : lastB;
+    $('lastState').textContent = dup ? dupText() : st.text; $('lastCount').textContent = countOf(lastB); $('minus').disabled = countOf(lastB) < 1;
+  }
+  $('lastStep').hidden = !lastB;
+  if (view === 'result') paintResult(all);
+  if (view === 'set') paintSet();
+}
+function paintResult(all) {
+  const has = k => all.filter(r => r.k === k).length;
+  const opts = [['all', 'Tất cả', all.length], ['low', 'Thiếu', has('low')], ['over', 'Thừa', has('over')], ['odd', 'Ngoài danh sách', has('odd')], ['ok', 'Đủ', has('ok')]];
+  $('chips').replaceChildren(...opts.map(([k, label, n]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = `${label} ${n}`; b.setAttribute('aria-pressed', filter === k);
+    b.onclick = () => { filter = k; paint(); };
+    return b;
+  }));
+  const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
+  const shown = all.filter(r => filter === 'all' || r.k === filter);
+  $('list').replaceChildren(...shown.map(r => {
+    const li = document.createElement('li'), nm = nameOf(r.b), known = base.items.length;
+    li.append(el('name', nm), el('qty num', known ? `${r.got} / ${r.q}` : r.got), el('code', nm === r.b ? '' : r.b));
+    if (known) li.append(el('tag ' + r.k, r.k === 'low' ? `Thiếu ${-r.d}` : r.k === 'over' ? `Thừa ${r.d}` : LABEL[r.k]));
+    return li;
+  }));
+  if (!shown.length) $('list').append(el('empty', all.length ? 'Không có mã nào ở mục này.' : 'Chưa có danh sách và chưa quét cái nào.'));
+}
+function paintSet() {
+  $('linkInfo').textContent = cfg.url ? 'Đã nối. Mỗi lượt quét tự ghi vào Sheet, mất mạng thì gửi lại sau.'
+    : 'Chưa nối. Lượt quét đang chỉ lưu trên máy này.';
+  $('unlink').hidden = !cfg.url; $('localBox').hidden = !!cfg.url;
+  $('connect').textContent = cfg.url ? 'Đổi mã kết nối' : 'Kết nối';
+}
+
+/* ===== Danh sách dán tay (khi chưa nối Sheet) ===== */
+// tableToList giống hệt bản trong Code.gs, sửa một nơi thì sửa cả nơi kia.
+function tableToList(data, clean) {
+  const head = (data[0] || []).map(function (s) {
+    return String(s).normalize('NFC').toLowerCase().replace(/mẫu/g, 'model')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+  });
+  const used = [];
+  const find = function (tests) {
+    for (const re of tests) {
+      const hit = head.map(function (h, i) { return re.test(h) && used.indexOf(i) < 0 ? i : -1; }).filter(function (i) { return i >= 0; });
+      if (hit.length) { used.push.apply(used, hit); return hit; }
+    }
+    return [];
+  };
+  const cb = find([/bar ?code|ma ?vach/]), cq = find([/^(so luong|sl|qty|quantity)$/, /so luong|\bsl\b|qty|quantity/]);
+  const cc = find([/\bmau\b/, /phan loai/]), cs = find([/^ma (hang|sp|san pham)\b/, /sku/, /model/, /hang|san pham/]);
+  if (!cb.length) return { items: [], note: '', error: 'Danh sách thiếu cột tên "Barcode" ở dòng 1.' };
+
+  const byCode = {}, items = [], bad = { code: 0, sci: 0, qty: 0 };
+  data.slice(1).forEach(function (r) {
+    if (r.every(function (v) { return String(v).trim() === ''; })) return;
+    const raw = String(r[cb[0]] == null ? '' : r[cb[0]]).trim(), b = clean(raw);
+    if (/^\d+([.,]\d+)?e\+?\d+$/i.test(raw)) { bad.sci++; return; }
+    if (!b) { bad.code++; return; }
+    const v = cq.length ? r[cq[0]] : '';
+    let q = 1;
+    if (v != null && String(v).trim() !== '') {
+      q = Math.round(typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.')));
+      if (!(q >= 0)) { bad.qty++; q = 1; }
+    }
+    const cell = function (c) { return c.length && r[c[0]] != null ? String(r[c[0]]).trim() : ''; };
+    if (byCode[b]) { byCode[b].q += q; return; }
+    byCode[b] = { b: b, s: cell(cs), c: cell(cc), q: q };
+    items.push(byCode[b]);
+  });
+  const note = [];
+  if (!cq.length) note.push('Không thấy cột "Số lượng" nên mỗi dòng được tính là 1 cái.');
+  if (cq.length > 1) note.push('Có ' + cq.length + ' cột số lượng, đang dùng cột "' + data[0][cq[0]] + '".');
+  if (bad.sci) note.push(bad.sci + ' barcode bị Excel rút gọn thành dạng 6E+12 nên không dùng được. Đổi cột Barcode sang dạng chữ rồi dán lại.');
+  if (bad.code) note.push(bad.code + ' dòng không có barcode nên bị bỏ qua.');
+  if (bad.qty) note.push(bad.qty + ' dòng có số lượng không phải số, tạm tính là 1 cái.');
+  return { items: items, note: note.join(' '), error: '' };
+}
+function parseList(text) {
+  const data = text.split(/\r?\n/).filter(l => l.trim()).map(l => l.split(l.includes('\t') ? '\t' : /[;,]/));
+  // Dán thiếu dòng tên cột: hiểu theo thứ tự Barcode, Mã hàng, Màu, Số lượng.
+  if (data.length && /^\d{6,}$/.test(data[0][0].trim())) data.unshift(['Barcode', 'Mã hàng', 'Màu', 'Số lượng']);
+  return tableToList(data, cleanCode);
+}
+/* ===== Nút bấm ===== */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { unlockSound(); show(b.dataset.v); });
+$('status').onclick = () => cfg.url ? sync() : show('set');
+$('camStart').onclick = startCam;
+$('camStop').onclick = stopCam;
+$('torch').onclick = async () => {
+  const on = $('torch').textContent === 'Bật đèn';
+  try { await live.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); $('torch').textContent = on ? 'Tắt đèn' : 'Bật đèn'; } catch {}
+};
+$('plus').onclick = () => { unlockSound(); if (addCount(lastB, 1, 'bấm tay', true)) announce(lastB); };
+$('minus').onclick = () => { if (addCount(lastB, -1, 'bấm tay')) { dupList = []; paint(); } };
+$('typed').onsubmit = e => {
+  e.preventDefault(); unlockSound();
+  const b = cleanCode($('typedCode').value);
+  if (!b) return toast('Mã chưa đúng.');
+  $('typedCode').value = '';
+  if (countOf(b) > 0) { logRepeat(b, 'gõ/súng quét'); warnDup(b); }
+  else if (addCount(b, 1, 'gõ/súng quét')) announce(b);
+};
+for (const id of ['shoot', 'pick']) $(id).onchange = e => { const f = e.target.files[0]; openPhoto(f); e.target.value = ''; };
+$('trayReal').oninput = paintGap;
+$('trayDup').onchange = paintTray;
+$('trayDrop').onclick = () => { tray.run++; clearTray(); };
+$('shot').onclick = e => {
+  if (!tray.src) return;
+  const r = $('shot').getBoundingClientRect(), k = tray.src.width / r.width;
+  const hit = { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k, w: 1 };
+  const i = tray.tags.findIndex(t => samePlace(t, hit));
+  if (i >= 0) { tray.tags.splice(i, 1); paintTray(); }
+};
+$('trayAdd').onclick = () => {
+  const by = new Map(), sure = $('trayDup').checked, dups = new Set(tray.tags.filter(isDup).map(t => cleanCode(t.t)));
+  tray.tags.forEach(t => { const b = cleanCode(t.t); by.set(b, (by.get(b) || 0) + 1); });
+  let n = 0;
+  dupList = [];
+  by.forEach((q, b) => {
+    if (dups.has(b) && !sure) logRepeat(b, 'chụp khay');
+    else if (addCount(b, q, 'chụp khay', dups.has(b))) { lastB = b; n += q; }
+  });
+  tray.added.add(tray.sig); clearTray(); paint();
+  toast(`Đã thêm ${n} cái.`);
+};
+$('reload').onclick = async () => { if (!cfg.url) return toast('Chưa nối Google Sheet.'); toast(await sync() ? 'Đã cập nhật.' : syncErr); };
+$('copy').onclick = async () => {
+  const tsv = [['Barcode', 'Mã hàng', 'Màu', 'Theo danh sách', 'Đã quét', 'Chênh lệch', 'Trạng thái'],
+    ...rows().map(r => [r.b, r.s, r.c, r.q, r.got, r.d, LABEL[r.k]])].map(r => r.join('\t')).join('\n');
+  try { await navigator.clipboard.writeText(tsv); toast('Đã chép. Dán vào Excel hoặc Sheet.'); }
+  catch { ask('Chép bảng này', tsv, 'Đóng'); }
+};
+$('who').oninput = () => { cfg.name = $('who').value.trim(); LS.set('cfg', cfg); };
+$('connect').onclick = async () => {
+  const text = $('link').value, url = (text.match(/https:\/\/script\.google\.com\/[^\s"'<>]+\/exec/) || [])[0], key = (text.match(/KK-[0-9a-f]{20}/) || [])[0];
+  if (!url || !key) return toast('Mã kết nối chưa đủ. Chép lại cả đoạn từ menu Kiểm kính trong Sheet.');
+  $('connect').disabled = true; $('connect').textContent = 'Đang nối…';
+  try {
+    const next = { ...cfg, url, key };
+    const r = await post({ action: 'sync', events: [] }, next);
+    if (!r.ok) return toast(explain(r.error));
+    const moving = cfg.url !== url, n = queue.length;
+    if (moving && n) {
+      const send = await ask('Có lượt quét đang lưu trên máy', `${n} lượt này chưa nằm trong Sheet vừa nối. Gửi vào luôn không?`, 'Gửi vào Sheet', 'Xoá, bắt đầu lại');
+      queue = send ? queue.map(e => ({ ...e, lot: '' })) : [];
+      LS.set('queue', queue);
+    }
+    cfg = next; LS.set('cfg', cfg);
+    takeState(r); reindex();
+    $('link').value = ''; syncErr = ''; fails = 0;
+    toast(`Đã nối. Danh sách có ${r.items.length} mã. ${base.note}`);
+    sync();
+  } catch { toast('Không kết nối được. Kiểm tra mạng, và phần "Ai có quyền truy cập" phải là Bất kỳ ai.'); }
+  finally { $('connect').disabled = false; paint(); }
+};
+$('unlink').onclick = async () => {
+  if (!await ask('Ngắt kết nối?', queue.length ? `Còn ${queue.length} lượt chưa gửi, ngắt bây giờ sẽ mất.` : 'Dữ liệu trong Sheet vẫn giữ nguyên.', 'Ngắt', 'Thôi')) return;
+  clearTimeout(syncTimer);
+  cfg = { url: '', key: '', name: cfg.name }; base = EMPTY(); queue = []; lastB = ''; syncErr = '';
+  LS.set('cfg', cfg); LS.set('base', base); LS.set('queue', queue); reindex(); location.reload();
+};
+$('useList').onclick = () => {
+  const { items, note, error } = parseList($('paste').value);
+  if (!items.length) return toast(error || note || 'Không thấy barcode nào trong phần dán.');
+  base = { ...base, items, note }; LS.set('base', base); reindex(); paint();
+  toast(`Danh sách có ${items.length} mã, ${items.reduce((s, i) => s + i.q, 0)} cái. ${note}`);
+};
+$('wipe').onclick = async () => {
+  if (!await ask('Xoá dữ liệu thử?', 'Xoá danh sách và các lượt quét đang lưu trên máy này.', 'Xoá', 'Thôi')) return;
+  base = EMPTY(); queue = []; lastB = ''; LS.set('base', base); LS.set('queue', queue); reindex(); location.reload();
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (live.on) stopCam(); } else scheduleSync(300);
+});
+// Đang quét thì lấy số mới đều đặn, để biết mã nào máy khác đã đếm rồi.
+setInterval(() => { if (cfg.url && live.on && !document.hidden) scheduleSync(0); }, 8000);
+
+reindex();
+$('who').value = cfg.name || '';
+paint();
+scheduleSync(0);
+</script>
+</body>
+</html>

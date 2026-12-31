@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f6b66">
 <meta name="apple-mobile-web-app-title" content="Kiểm kính">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="strict-origin">
 <title>Kiểm kính</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f6b66'/%3E%3Cpath d='M7 9v14M11 9v14M14 9v14M19 9v14M22 9v14M25 9v14' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E">
 <style>
@@ -195,16 +195,17 @@ dialog p{margin:8px 0 18px;white-space:pre-line;overflow-wrap:anywhere;max-heigh
     <section id="v-set" hidden>
       <h2>Nối với Google Sheet</h2>
       <p class="soft" id="linkInfo"></p>
-      <label class="field" id="setupBox">Link kích hoạt (mỗi điện thoại chỉ dán một lần)
-        <textarea id="setup" rows="3" autocapitalize="off" spellcheck="false"></textarea>
-      </label>
-      <label class="field">Link Google Sheet
-        <textarea id="link" rows="3" placeholder="https://docs.google.com/spreadsheets/d/…" autocapitalize="off" spellcheck="false"></textarea>
-      </label>
+      <div class="row" style="margin-top:14px">
+        <button class="btn main" type="button" id="login">Đăng nhập Google</button>
+      </div>
+      <div class="row" style="margin-top:12px" id="pickBox" hidden>
+        <button class="btn main" type="button" id="sheetPick">Chọn Sheet có sẵn</button>
+        <button class="btn" type="button" id="sheetNew">Tạo Sheet mới</button>
+      </div>
       <label class="field">Tên người kiểm (để trống cũng được)<input id="who" maxlength="40" autocomplete="off"></label>
       <div class="row" style="margin-top:14px">
-        <button class="btn main" type="button" id="connect">Nối Sheet này</button>
-        <button class="btn danger" type="button" id="unlink" hidden>Ngắt kết nối</button>
+        <button class="btn danger" type="button" id="unlink" hidden>Ngắt kết nối Sheet</button>
+        <button class="btn" type="button" id="logout" hidden>Đăng xuất Google</button>
       </div>
       <div class="row" style="margin-top:12px" id="restartBox" hidden>
         <button class="btn danger" type="button" id="restart">Đếm lại từ đầu</button>
@@ -244,13 +245,11 @@ const LS = {
   set(k, v) { try { localStorage.setItem('kk.' + k, JSON.stringify(v)); } catch { toast('Máy hết chỗ lưu. Đừng tắt trang khi còn lượt chưa gửi.'); } }
 };
 const EMPTY = () => ({ lot: '', items: [], counts: {}, note: '' });
-// url, key: nơi nhận dữ liệu, kích hoạt một lần. sheet: Google Sheet đang ghi vào, đổi theo từng lô.
-let cfg = { url: '', key: '', name: '', sheet: '', title: '', ...LS.get('cfg', {}) };
+// sheet: mã Google Sheet đang ghi vào. title: tên Sheet. name: tên người kiểm.
+let cfg = { name: '', sheet: '', title: '', ...LS.get('cfg', {}) };
 let base = LS.get('base', EMPTY());     // số liệu mới nhất từ Sheet
 let queue = LS.get('queue', []);        // lượt quét chưa gửi (chưa nối Sheet thì giữ hết ở đây)
 let itemOf = new Map(), pending = {};
-let dev = LS.get('dev', '');            // tên riêng của máy này, để Sheet biết mã nào do máy khác đếm
-if (!dev) { dev = 'M' + Math.random().toString(36).slice(2, 7).toUpperCase(); LS.set('dev', dev); }
 
 function reindex() {
   itemOf = new Map(base.items.map(i => [i.b, i]));
@@ -304,19 +303,214 @@ function scheduleSync(ms) {
   syncTimer = setTimeout(sync, ms);
 }
 
-async function post(body, c = cfg) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
-  try {
-    // Gửi dạng text/plain để trình duyệt không hỏi trước (Apps Script không trả lời kiểu hỏi đó).
-    const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ ...body, key: c.key, sheet: c.sheet, by: c.name, dev }), signal: ctl.signal });
-    return await r.json();
-  } finally { clearTimeout(t); }
-}
+const post = (body, c = cfg) => sheetCall(body.action, body.events || [], c.sheet, c.name || '');
 const explain = e => ({
-  SAI_KHOA: 'Link kích hoạt không còn đúng',
-  SAI_LINK: 'Link Sheet chưa đúng',
-  KHONG_MO_DUOC: 'Không mở được Sheet này. Kiểm tra lại link, và phải là Google Sheet chứ không phải file Excel'
+  CAN_DANG_NHAP: 'Hết phiên Google, bấm vào đây để đăng nhập lại',
+  SAI_LINK: 'Sheet chưa đúng',
+  KHONG_MO_DUOC: 'Không mở được Sheet này. Vào Cài đặt chọn lại Sheet'
 })[e] || e;
+
+/* ===== Đăng nhập Google và ghi thẳng vào Sheet =====
+   App chỉ xin quyền drive.file: chỉ mở được Sheet người dùng tự chọn hoặc Sheet do app tạo,
+   không đọc được file nào khác trong Drive. Ba mã dưới đây lấy theo HUONG-DAN-GOOGLE.md. */
+const GOOGLE = {
+  clientId: '611141022977-s8vt8bp3kclhk2jq4f5odkov9vj1gtir.apps.googleusercontent.com',  // OAuth client ID
+  apiKey: 'AIzaSyBJetZQAB2te7K5aeGyaI9I5GztJHiiwV0',  // API key, chỉ cho Google Picker trên thibui9394-web.github.io
+  appId: '611141022977'  // Số dự án (Project number) trên Google Cloud
+};
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const TAB_LIST = 'Danh sách', TAB_LOG = 'Nhật ký', TAB_RESULT = 'Kết quả';
+const LOG_HEAD = ['Thời gian', 'Barcode', 'Mã hàng', 'Màu', 'Số quét', 'Được tính', 'Cách quét', 'Người kiểm', 'Ghi chú', 'ID'];
+const RESULT_HEAD = ['Barcode', 'Mã hàng', 'Màu', 'Theo danh sách', 'Đã quét', 'Chênh lệch', 'Trạng thái'];
+const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
+
+let tok = LS.get('tok', null), tokenClient = null, tokWait = null, pickerReady = null;
+const tokenOk = () => !!(tok && tok.exp > Date.now() + 30000);
+function loadScript(src) {
+  return new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.onload = ok; s.onerror = () => no(new Error('Không tải được thư viện Google. Kiểm tra mạng.'));
+    document.head.append(s);
+  });
+}
+function initGoogle() {
+  if (!GOOGLE.clientId) return;
+  loadScript('https://accounts.google.com/gsi/client').then(() => {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE.clientId, scope: SCOPE,
+      callback: r => {
+        const okd = !!r.access_token && google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE);
+        if (okd) { tok = { t: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 }; LS.set('tok', tok); }
+        else if (r.access_token) toast('Cần cho phép app dùng Google Sheet thì mới lưu được.');
+        endLogin(okd);
+      },
+      error_callback: () => endLogin(false)
+    });
+    paint();
+  }).catch(() => {});
+  loadPicker().catch(() => {});
+}
+function endLogin(okd) {
+  const w = tokWait; tokWait = null; if (w) w(okd);
+  if (okd) { syncErr = ''; fails = 0; scheduleSync(0); }
+  paint();
+}
+// Phải gọi ngay trong lúc người dùng bấm, không chờ gì trước đó, kẻo trình duyệt chặn cửa sổ đăng nhập.
+function login() {
+  if (tokenOk()) return Promise.resolve(true);
+  if (!tokenClient) { toast(GOOGLE.clientId ? 'Đang tải Google, thử lại sau vài giây.' : 'App chưa được cài mã đăng nhập Google.'); return Promise.resolve(false); }
+  if (tokWait) tokWait(false);
+  return new Promise(ok => { tokWait = ok; tokenClient.requestAccessToken({ prompt: '' }); });
+}
+function logout() {
+  if (tok && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(tok.t, () => {});
+  tok = null; LS.set('tok', null); paint();
+}
+function loadPicker() {
+  return pickerReady ||= loadScript('https://apis.google.com/js/api.js').then(() => new Promise(ok => gapi.load('picker', ok)));
+}
+async function pickSheet() {
+  if (!await login()) return '';
+  try { await loadPicker(); } catch (e) { pickerReady = null; toast(e.message); return ''; }
+  return new Promise(ok => {
+    const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
+    new google.picker.PickerBuilder().addView(view).setOAuthToken(tok.t).setDeveloperKey(GOOGLE.apiKey).setAppId(GOOGLE.appId)
+      .setLocale('vi').setTitle('Chọn Google Sheet để lưu kết quả quét')
+      .setCallback(d => {
+        if (d.action === google.picker.Action.PICKED) ok(d.docs[0].id);
+        else if (d.action === google.picker.Action.CANCEL) ok('');
+      }).build().setVisible(true);
+  });
+}
+async function createSheet() {
+  if (!await login()) return '';
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const r = await gsheet('', {
+    properties: { title: `Kiểm kính ${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}` },
+    sheets: [{ properties: { title: TAB_LIST, gridProperties: { frozenRowCount: 1 } } }]
+  });
+  return r.spreadsheetId;
+}
+
+const failCode = code => Object.assign(new Error(code), { code });
+async function gsheet(path, body) {
+  const r = await fetch(SHEETS + path, {
+    method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+    headers: { Authorization: 'Bearer ' + tok.t, ...(body && { 'Content-Type': 'application/json' }) },
+    ...(AbortSignal.timeout && { signal: AbortSignal.timeout(30000) })
+  });
+  if (r.status === 401) { tok = null; LS.set('tok', null); throw failCode('CAN_DANG_NHAP'); }
+  if (r.status === 403 || r.status === 404) throw failCode('KHONG_MO_DUOC');
+  if (r.status === 429) throw new Error('Google đang giới hạn số lần ghi, chờ chút');
+  if (!r.ok) throw new Error('Google báo lỗi ' + r.status);
+  return r.json();
+}
+const A1 = (tab, range) => "'" + tab.replace(/'/g, "''") + "'" + (range ? '!' + range : '');
+// stringValue không bao giờ bị Sheet hiểu thành công thức, và barcode giữ nguyên dạng chữ.
+const rowOf = r => ({ values: r.map(v => ({ userEnteredValue: typeof v === 'number' ? { numberValue: v } : { stringValue: String(v ?? '') } })) });
+const boldHead = (sheetId, n) => ({ repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: n }, cell: { userEnteredFormat: { textFormat: { bold: true } } }, fields: 'userEnteredFormat.textFormat.bold' } });
+const putHead = (sheetId, head) => [{ appendCells: { sheetId, rows: [rowOf(head)], fields: 'userEnteredValue' } }, boldHead(sheetId, head.length)];
+const addTab = (sheetId, title, index) => ({ addSheet: { properties: { sheetId, title, ...(index != null && { index }), gridProperties: { frozenRowCount: 1 } } } });
+function timeText(t) {
+  const d = new Date(Number(t) || Date.now()), p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/* Làm việc của "máy nhận" ngay trên điện thoại: đọc danh sách và nhật ký, ghi các lượt mới, cập nhật tab Kết quả.
+   Trả về đúng dạng mà sync() và connectSheet() đang dùng. Lô (lot) là mã của tab Nhật ký, nên "Đếm lại từ đầu"
+   (đổi tên tab cũ, tạo tab mới) tự làm các lượt của lô cũ bị từ chối. */
+async function sheetCall(action, events, id, by) {
+  if (!tokenOk()) return { ok: false, error: 'CAN_DANG_NHAP' };
+  if (!/^[\w-]{20,}$/.test(id || '')) return { ok: false, error: 'SAI_LINK' };
+  try {
+    const meta = await gsheet(`/${id}?fields=properties.title,sheets.properties(sheetId,title)`);
+    const tabs = meta.sheets.map(s => s.properties), byName = n => tabs.find(t => t.title === n);
+    const used = new Set(tabs.map(t => t.sheetId)), req = [];
+    const freshId = () => { let x; do x = 1 + Math.floor(Math.random() * 2e9); while (used.has(x)); used.add(x); return x; };
+
+    if (action === 'restart') {
+      const stamp = timeText(Date.now()).replace(/\//g, '-').replace(/:/g, '.').slice(0, 16);
+      for (const n of [TAB_LOG, TAB_RESULT]) {
+        const t = byName(n);
+        if (!t) continue;
+        let name = `${n} ${stamp}`, i = 2;
+        while (byName(name)) name = `${n} ${stamp} (${i++})`;
+        req.push({ updateSheetProperties: { properties: { sheetId: t.sheetId, title: name }, fields: 'title' } });
+        t.title = name;
+      }
+    }
+
+    // Danh sách: tab "Danh sách" nếu có, không thì tab đầu tiên có cột Barcode.
+    const skip = n => n.startsWith(TAB_LOG) || n.startsWith(TAB_RESULT);
+    const cands = byName(TAB_LIST) ? [byName(TAB_LIST)] : tabs.filter(t => !skip(t.title));
+    let log = byName(TAB_LOG);
+    const ranges = cands.map(t => A1(t.title)).concat(log ? [A1(TAB_LOG, 'A2:J')] : []);
+    const got = ranges.length ? (await gsheet(`/${id}/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&` + ranges.map(r => 'ranges=' + encodeURIComponent(r)).join('&'))).valueRanges : [];
+
+    let list = null, listTab = TAB_LIST;
+    cands.forEach((t, i) => {
+      if (list) return;
+      const data = got[i]?.values || [], res = tableToList(data, cleanCode);
+      if (!res.items.length && t.title !== TAB_LIST) return;
+      list = { items: res.items, note: data.length ? res.error || res.note : '' }; listTab = t.title;
+      if (!data.length) req.push(...putHead(t.sheetId, ['Barcode', 'Mã hàng', 'Màu', 'Số lượng']));
+    });
+    if (!list) {
+      const sid = freshId();
+      req.push(addTab(sid, TAB_LIST, 0), ...putHead(sid, ['Barcode', 'Mã hàng', 'Màu', 'Số lượng']));
+      list = { items: [], note: '' };
+    }
+    const logRows = log ? got[got.length - 1]?.values || [] : [];
+    if (!log) { log = { sheetId: freshId() }; req.push(addTab(log.sheetId, TAB_LOG), ...putHead(log.sheetId, LOG_HEAD)); }
+    let result = byName(TAB_RESULT), resultNew = !result;
+    if (resultNew) { result = { sheetId: freshId() }; req.push(addTab(result.sheetId, TAB_RESULT)); }
+    const lot = String(log.sheetId);
+
+    const seen = new Set(), counts = {};
+    for (const r of logRows) {
+      if (r[9] != null && r[9] !== '') seen.add(String(r[9]));
+      const b = cleanCode(r[1]);
+      if (b) counts[b] = (counts[b] || 0) + (Number(r[5]) || 0);
+    }
+    const info = new Map(list.items.map(i => [i.b, i])), done = [], stale = [], add = [];
+    for (const ev of events) {
+      if (!ev || !ev.id) continue;
+      if (seen.has(ev.id)) { done.push(ev.id); continue; }           // gửi lại lượt đã ghi (mất mạng giữa chừng)
+      if (ev.lot && ev.lot !== lot) { stale.push(ev.id); continue; }  // lượt của lô trước khi "Đếm lại từ đầu"
+      const b = cleanCode(ev.b);
+      if (!b) { done.push(ev.id); continue; }
+      const n = Math.round(Number(ev.n)) || 0, have = counts[b] || 0;
+      let use = n, note = '';
+      if (ev.r) { use = 0; note = 'Quét lặp, không cộng'; }
+      else if (n < 0 && have + n < 0) { use = -have; note = 'Bớt quá số đã quét'; }
+      else if (ev.m && n > 0) note = 'Người kiểm chủ động cộng';
+      counts[b] = have + use; seen.add(ev.id);
+      const it = info.get(b);
+      add.push([timeText(ev.t), b, it?.s || '', it?.c || '', n, use, ev.via || '', by, note, ev.id]);
+      done.push(ev.id);
+    }
+    if (add.length) req.push({ appendCells: { sheetId: log.sheetId, rows: add.map(rowOf), fields: 'userEnteredValue' } });
+
+    if (add.length || action !== 'sync' || resultNew) {
+      const out = list.items.map(i => {
+        const g = counts[i.b] || 0, d = g - i.q;
+        return [i.b, i.s, i.c, i.q, g, d, d === 0 ? 'Đủ' : d < 0 ? 'Thiếu' : 'Thừa'];
+      });
+      for (const b in counts) if (!info.has(b) && counts[b]) out.push([b, '', '', 0, counts[b], counts[b], 'Ngoài danh sách']);
+      req.push({ updateCells: { range: { sheetId: result.sheetId }, fields: 'userEnteredValue' } },  // xoá số cũ
+        { appendCells: { sheetId: result.sheetId, rows: [RESULT_HEAD, ...out].map(rowOf), fields: 'userEnteredValue' } });
+      if (resultNew) req.push(boldHead(result.sheetId, RESULT_HEAD.length));
+    }
+    if (req.length) await gsheet(`/${id}:batchUpdate`, { requests: req });
+
+    const nonzero = {};
+    for (const b in counts) if (counts[b]) nonzero[b] = counts[b];
+    return { ok: true, done, stale, dups: [], lot, items: list.items, counts: nonzero, note: list.note, listTab, title: meta.properties.title };
+  } catch (e) {
+    if (e.code) return { ok: false, error: e.code };
+    throw e;
+  }
+}
 
 async function sync(action = 'sync') {
   if (!cfg.sheet || syncing) return !syncErr;
@@ -328,7 +522,7 @@ async function sync(action = 'sync') {
       const batch = queue.slice(0, 200);
       const r = await post({ action, events: batch });
       if (cfg.sheet !== to) return false; // vừa đổi sang Sheet khác, bỏ số liệu của Sheet cũ
-      if (!r.ok) throw Object.assign(new Error(explain(r.error)), { told: true });
+      if (!r.ok) throw Object.assign(new Error(explain(r.error)), { told: true, wait: r.error === 'CAN_DANG_NHAP' });
       const gone = new Set([...r.done, ...r.stale]);
       stale = stale.concat(batch.filter(e => r.stale.includes(e.id)));
       queue = queue.filter(e => !gone.has(e.id));
@@ -340,7 +534,8 @@ async function sync(action = 'sync') {
   } catch (e) {
     fails++;
     syncErr = e.told ? e.message : 'Chưa gửi được';
-    scheduleSync(Math.min(60000, 4000 * 2 ** Math.min(fails, 4)));
+    // Hết phiên Google thì chờ người dùng bấm đăng nhập lại, các lượt quét vẫn giữ trên máy.
+    if (!e.wait) scheduleSync(Math.min(60000, 4000 * 2 ** Math.min(fails, 4)));
   } finally {
     syncing = false;
     paint();
@@ -845,14 +1040,18 @@ function paintResult(all) {
   if (!shown.length) $('list').append(el('empty', all.length ? 'Không có mã nào ở mục này.' : 'Chưa có danh sách và chưa quét cái nào.'));
 }
 function paintSet() {
-  const on = !!cfg.sheet;
-  $('linkInfo').textContent = on ? `Đang ghi vào Sheet "${cfg.title}". Muốn đổi sang Sheet khác thì dán link mới vào.`
-    : cfg.url ? 'Dán link Google Sheet vào ô dưới. Các lượt quét sẽ tự ghi vào Sheet đó.'
-    : 'Điện thoại này chưa kích hoạt. Mở hoặc dán link kích hoạt một lần, sau đó chỉ cần dán link Google Sheet.';
-  $('setupBox').hidden = !!cfg.url; $('unlink').hidden = $('restartBox').hidden = !on; $('localBox').hidden = !!cfg.url;}
+  const on = !!cfg.sheet, ready = !!GOOGLE.clientId, inn = tokenOk();
+  $('linkInfo').textContent = !ready ? 'App chưa được cài mã đăng nhập Google. Xem file HUONG-DAN-GOOGLE.md.'
+    : on ? `Đang ghi vào Sheet "${cfg.title}".` + (inn ? '' : ' Phiên Google đã hết: bấm Đăng nhập Google để gửi tiếp, các lượt quét vẫn giữ trên máy.')
+    : inn ? 'Đã đăng nhập Google. Chọn Sheet có sẵn hoặc để app tạo Sheet mới.'
+    : 'Đăng nhập Google, rồi chọn Sheet để lưu kết quả quét. App chỉ mở được Sheet bạn chọn.';
+  $('login').hidden = !ready || inn; $('logout').hidden = !inn;
+  $('pickBox').hidden = !ready; $('sheetPick').textContent = on ? 'Đổi sang Sheet khác' : 'Chọn Sheet có sẵn';
+  $('unlink').hidden = $('restartBox').hidden = !on; $('localBox').hidden = on;
+}
 
 /* ===== Danh sách dán tay (khi chưa nối Sheet) ===== */
-// tableToList giống hệt bản trong Code.gs, sửa một nơi thì sửa cả nơi kia.
+// tableToList cũng dùng để đọc tab Danh sách trong Sheet, nên app và Sheet hiểu danh sách giống nhau.
 function tableToList(data, clean) {
   const head = (data[0] || []).map(function (s) {
     return String(s).normalize('NFC').toLowerCase().replace(/mẫu/g, 'model')
@@ -903,7 +1102,7 @@ function parseList(text) {
 }
 /* ===== Nút bấm ===== */
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { unlockSound(); show(b.dataset.v); });
-$('status').onclick = () => cfg.sheet ? sync() : show('set');
+$('status').onclick = () => !cfg.sheet ? show('set') : tokenOk() ? sync() : login();
 $('camStart').onclick = startCam;
 $('camStop').onclick = stopCam;
 $('torch').onclick = async () => {
@@ -943,7 +1142,11 @@ $('trayAdd').onclick = () => {
   tray.added.add(tray.sig); clearTray(); paint();
   toast(`Đã thêm ${n} cái.`);
 };
-$('reload').onclick = async () => { if (!cfg.sheet) return toast('Chưa nối Google Sheet.'); toast(await sync('open') ? 'Đã cập nhật.' : syncErr); };
+$('reload').onclick = async () => {
+  if (!cfg.sheet) return toast('Chưa nối Google Sheet.');
+  if (!await login()) return;
+  toast(await sync('open') ? 'Đã cập nhật.' : syncErr);
+};
 $('copy').onclick = async () => {
   const tsv = [['Barcode', 'Mã hàng', 'Màu', 'Theo danh sách', 'Đã quét', 'Chênh lệch', 'Trạng thái'],
     ...rows().map(r => [r.b, r.s, r.c, r.q, r.got, r.d, LABEL[r.k]])].map(r => r.join('\t')).join('\n');
@@ -951,22 +1154,13 @@ $('copy').onclick = async () => {
   catch { ask('Chép bảng này', tsv, 'Đóng'); }
 };
 $('who').oninput = () => { cfg.name = $('who').value.trim(); LS.set('cfg', cfg); };
-/* Link kích hoạt có dạng …/#u=<nơi nhận>&k=<khoá>&s=<mã Sheet, có thể không có>.
-   Phần sau dấu # không gửi lên máy chủ web. Đọc xong thì xoá khỏi thanh địa chỉ. */
-function readSetup(text) {
-  let s = text; try { s = decodeURIComponent(text); } catch {}
-  const url = (s.match(/https:\/\/script\.google\.com\/[^\s"'<>#&]+\/exec/) || [])[0], key = (s.match(/KK-[0-9a-f]{20}/) || [])[0];
-  return url && key ? { url, key, sheet: (s.match(/[#&]s=([\w-]{20,})/) || [])[1] || '' } : null;
-}
-const sheetIdOf = s => (s.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{20,})/) || [])[1] || '';
-async function activate(a) {
-  if (cfg.url && (cfg.url !== a.url || cfg.key !== a.key) && !await ask('Đổi nơi nhận dữ liệu?', 'Điện thoại này đã kích hoạt trước đó. Chỉ đồng ý nếu chính bạn vừa tạo link kích hoạt mới.', 'Đổi', 'Thôi')) return false;
-  cfg = { ...cfg, url: a.url, key: a.key }; LS.set('cfg', cfg);
-  return true;
+function busy(on) {
+  for (const b of ['sheetPick', 'sheetNew']) $(b).disabled = on;
+  if (on) $('linkInfo').textContent = 'Đang nối Sheet…';
 }
 async function connectSheet(id) {
   const n = queue.length, moving = cfg.sheet !== id;
-  $('connect').disabled = true; $('connect').textContent = 'Đang nối…';
+  busy(true);
   try {
     let keep = true;
     if (moving && cfg.sheet && n) {
@@ -980,19 +1174,25 @@ async function connectSheet(id) {
     if (moving) { queue = keep ? queue.map(e => ({ ...e, lot: '' })) : []; LS.set('queue', queue); lastB = ''; dupList = []; live.held.clear(); }
     cfg = next; LS.set('cfg', cfg);
     takeState(r); reindex();
-    $('link').value = ''; syncErr = ''; fails = 0;
+    syncErr = ''; fails = 0;
     toast(`Đã nối "${cfg.title}". ` + (r.items.length ? `Danh sách có ${r.items.length} mã, lấy từ tab ${r.listTab}. ${base.note}` : base.note || `Chưa có danh sách. Dán vào tab ${r.listTab} rồi bấm Cập nhật ở mục Kết quả.`));
     sync();
   } catch { toast('Không kết nối được. Kiểm tra mạng rồi thử lại.'); }
-  finally { $('connect').disabled = false; $('connect').textContent = 'Nối Sheet này'; paint(); }
+  finally { busy(false); paint(); }
 }
-$('connect').onclick = async () => {
-  const a = readSetup($('setup').value + ' ' + $('link').value), id = sheetIdOf($('link').value) || a?.sheet;
-  if (a && !await activate(a)) return;
-  $('setup').value = '';
-  if (!cfg.url) return toast('Điện thoại này chưa kích hoạt. Dán link kích hoạt trước.');
-  if (!id) { paint(); return toast(a ? 'Đã kích hoạt. Giờ dán link Google Sheet.' : 'Link Sheet chưa đúng. Chép link trên thanh địa chỉ của Google Sheet.'); }
-  await connectSheet(id);
+$('login').onclick = () => login();
+$('logout').onclick = async () => {
+  if (queue.length && !await ask('Đăng xuất Google?', `Còn ${queue.length} lượt chưa gửi. Chúng vẫn giữ trên máy, đăng nhập lại là gửi tiếp.`, 'Đăng xuất', 'Thôi')) return;
+  logout();
+};
+$('sheetPick').onclick = async () => { const id = await pickSheet(); if (id) await connectSheet(id); };
+$('sheetNew').onclick = async () => {
+  try {
+    busy(true);
+    const id = await createSheet();
+    if (id) await connectSheet(id);
+  } catch (e) { toast(e.code ? explain(e.code) + '.' : 'Không tạo được Sheet. Kiểm tra mạng rồi thử lại.'); }
+  finally { busy(false); paint(); }
 };
 $('unlink').onclick = async () => {
   if (!await ask('Ngắt kết nối?', queue.length ? `Còn ${queue.length} lượt chưa gửi, ngắt bây giờ sẽ mất.` : 'Dữ liệu trong Sheet vẫn giữ nguyên.', 'Ngắt', 'Thôi')) return;
@@ -1002,6 +1202,7 @@ $('unlink').onclick = async () => {
 };
 $('restart').onclick = async () => {
   if (!await ask('Đếm lại từ đầu?', `Số đã quét trong "${cfg.title}" về 0. Danh sách giữ nguyên, nhật ký và kết quả cũ được đổi tên để lưu lại trong Sheet.`, 'Đếm lại', 'Thôi')) return;
+  if (!await login()) return;
   if (!await sync() || queue.length) return toast('Còn lượt chưa gửi được. Chờ có mạng rồi thử lại.');
   try {
     const r = await post({ action: 'restart', events: [] });
@@ -1021,23 +1222,11 @@ $('wipe').onclick = async () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (live.on) stopCam(); } else scheduleSync(300);
 });
-// Đang quét thì lấy số mới đều đặn, để biết mã nào máy khác đã đếm rồi.
-setInterval(() => { if (cfg.sheet && live.on && !document.hidden) scheduleSync(0); }, 8000);
-
 reindex();
 $('who').value = cfg.name || '';
+initGoogle();
 paint();
 scheduleSync(0);
-async function readHash() {
-  const a = readSetup(location.hash);
-  if (!a) return;
-  history.replaceState(null, '', location.pathname + location.search);
-  if (!await activate(a)) return;
-  show('set');
-  if (a.sheet) await connectSheet(a.sheet); else toast('Đã kích hoạt. Giờ dán link Google Sheet.');
-}
-addEventListener('hashchange', readHash);
-readHash();
 </script>
 </body>
 </html>
